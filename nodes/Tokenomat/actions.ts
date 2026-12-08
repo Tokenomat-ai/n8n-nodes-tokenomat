@@ -7,13 +7,23 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError, NodeOperationError, sleep } from 'n8n-workflow';
 
-import { describeApiResponse } from './shared/errors';
+import { describeApiResponse, httpStatusOf, toNodeError } from './shared/errors';
 import { getApiUrls, tokenomatApiRequest, USER_AGENT } from './shared/transport';
 
 /** The media API returns at most this many generations per page. */
 const GENERATIONS_PAGE_SIZE = 50;
 
 const POLL_INTERVAL_MS = 4000;
+
+/**
+ * The media API allows 10 image and speech generations a minute per account and answers 429 above it, before
+ * anything is held. The node waits and sends the request again, so a list of items does not fail on the eleventh.
+ */
+const RATE_LIMIT_WAIT_MS = 20_000;
+const RATE_LIMIT_RETRIES = 3;
+
+/** Reading a started generation or its file survives this many failed attempts in a row (network, 5xx, 429). */
+const READ_RETRIES = 3;
 
 const FILE_EXTENSIONS: Record<string, string> = {
 	'image/jpeg': 'jpg',
@@ -41,6 +51,102 @@ function toGenerationJson(generation: IDataObject): IDataObject {
 	const files = Array.isArray(rest.files) ? (rest.files as IDataObject[]) : [];
 	const url = nonEmpty(files[0]?.url);
 	return url ? { ...rest, url } : rest;
+}
+
+function isTransient(error: unknown): boolean {
+	const status = httpStatusOf(error);
+	return status === undefined || status === 429 || status >= 500;
+}
+
+/**
+ * The idempotency key the node sends when the user has not set one: the execution, the node, the run and the item.
+ * n8n retries a failed node (Retry On Fail) within the same run, so the retry gets the same key, and Tokenomat returns
+ * the generation that was already started instead of charging for a second one. A new execution gets a new key.
+ */
+function automaticIdempotencyKey(context: IExecuteFunctions, itemIndex: number): string | undefined {
+	try {
+		const executionId = nonEmpty(context.getExecutionId());
+		if (!executionId) return undefined;
+		const runIndex = Number(context.evaluateExpression('{{ $runIndex }}', itemIndex)) || 0;
+		return `n8n:${executionId}:${context.getNode().id}:${runIndex}:${itemIndex}`;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Starts an image or speech generation. Waits out 429 and replaces a replayed failed generation with a new one. */
+async function startGeneration(
+	context: IExecuteFunctions,
+	path: '/image' | '/speech',
+	body: IDataObject,
+	itemIndex: number,
+	idempotencyKey: string | undefined,
+): Promise<IDataObject> {
+	const automaticKey = idempotencyKey ? undefined : automaticIdempotencyKey(context, itemIndex);
+	const send = async (key: string | undefined): Promise<IDataObject> => {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				return await tokenomatApiRequest(
+					context,
+					'media',
+					'POST',
+					path,
+					key ? { ...body, idempotency_key: key } : body,
+				);
+			} catch (error) {
+				if (httpStatusOf(error) !== 429 || attempt >= RATE_LIMIT_RETRIES) {
+					throw toNodeError(context.getNode(), error, itemIndex);
+				}
+				await sleep(RATE_LIMIT_WAIT_MS);
+			}
+		}
+	};
+	const generation = await send(idempotencyKey ?? automaticKey);
+	// A retry got the generation of the first attempt, and that one failed: nothing was charged for it, so start anew.
+	if (automaticKey && generation.deduplicated === true && generation.status === 'failed') {
+		return await send(`${automaticKey}:${Date.now().toString(36)}`);
+	}
+	return generation;
+}
+
+async function readGeneration(
+	context: IExecuteFunctions,
+	jobId: string,
+	itemIndex: number,
+): Promise<IDataObject> {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await tokenomatApiRequest(
+				context,
+				'media',
+				'GET',
+				`/generations/${encodeURIComponent(jobId)}`,
+			);
+		} catch (error) {
+			if (!isTransient(error) || attempt >= READ_RETRIES) {
+				throw toNodeError(context.getNode(), error, itemIndex);
+			}
+			await sleep(POLL_INTERVAL_MS * (attempt + 1));
+		}
+	}
+}
+
+/**
+ * An error after the generation was started: the item keeps the job ID in the error, so the paid result is not lost
+ * when a later step fails.
+ */
+function startedGenerationError(
+	context: IExecuteFunctions,
+	error: unknown,
+	jobId: string,
+	itemIndex: number,
+): Error {
+	const nodeError = toNodeError(context.getNode(), error, itemIndex);
+	const hint =
+		`The generation ${jobId} was started. Read its result with Generation > Get. ` +
+		'With Retry On Fail, the retry returns the same generation without a new charge.';
+	nodeError.description = [hint, nodeError.description].filter((part) => part).join(' ');
+	return nodeError;
 }
 
 /** A generation that Tokenomat could not complete: nothing was charged, the reason is in the answer. */
@@ -78,13 +184,23 @@ async function downloadFirstFile(
 		);
 	}
 	const { mediaUrl } = await getApiUrls(context);
-	const data = (await context.helpers.httpRequest({
-		method: 'GET',
-		url: new URL(link, mediaUrl).toString(),
-		headers: { 'User-Agent': USER_AGENT },
-		encoding: 'arraybuffer',
-		json: false,
-	})) as ArrayBuffer;
+	let data: ArrayBuffer | undefined;
+	for (let attempt = 0; data === undefined; attempt++) {
+		try {
+			data = (await context.helpers.httpRequest({
+				method: 'GET',
+				url: new URL(link, mediaUrl).toString(),
+				headers: { 'User-Agent': USER_AGENT },
+				encoding: 'arraybuffer',
+				json: false,
+			})) as ArrayBuffer;
+		} catch (error) {
+			if (!isTransient(error) || attempt >= READ_RETRIES) {
+				throw toNodeError(context.getNode(), error, itemIndex);
+			}
+			await sleep(POLL_INTERVAL_MS * (attempt + 1));
+		}
+	}
 	const mimeType = nonEmpty(file.mime_type) ?? 'application/octet-stream';
 	const extension = FILE_EXTENSIONS[mimeType] ?? 'bin';
 	const fileName = `${nonEmpty(generation.job_id) ?? 'tokenomat'}.${extension}`;
@@ -215,28 +331,32 @@ export async function generateImage(
 	if (nonEmpty(options.negativePrompt)) body.negative_prompt = options.negativePrompt;
 	if (nonEmpty(options.outputFormat)) body.output_format = options.outputFormat;
 	if (options.seed !== undefined) body.seed = options.seed;
-	if (nonEmpty(options.idempotencyKey)) body.idempotency_key = options.idempotencyKey;
 	const references = (
 		Array.isArray(options.referenceImages) ? options.referenceImages : [options.referenceImages]
 	).filter((reference): reference is string => nonEmpty(reference) !== undefined);
 	if (references.length > 0) body.reference_images = references;
 
-	let generation = await tokenomatApiRequest(this, 'media', 'POST', '/image', body);
+	let generation = await startGeneration(
+		this,
+		'/image',
+		body,
+		itemIndex,
+		nonEmpty(options.idempotencyKey),
+	);
 	const jobId = nonEmpty(generation.job_id);
 	const waitForCompletion = this.getNodeParameter('waitForCompletion', itemIndex, true) as boolean;
 	if (!waitForCompletion || !jobId) {
 		return [{ json: toGenerationJson(generation), pairedItem: { item: itemIndex } }];
 	}
 
-	const deadline = Date.now() + (options.maxWaitSeconds ?? 180) * 1000;
-	while (generation.status === 'processing' && Date.now() < deadline) {
-		await sleep(POLL_INTERVAL_MS);
-		generation = await tokenomatApiRequest(
-			this,
-			'media',
-			'GET',
-			`/generations/${encodeURIComponent(jobId)}`,
-		);
+	try {
+		const deadline = Date.now() + (options.maxWaitSeconds ?? 180) * 1000;
+		while (generation.status === 'processing' && Date.now() < deadline) {
+			await sleep(POLL_INTERVAL_MS);
+			generation = await readGeneration(this, jobId, itemIndex);
+		}
+	} catch (error) {
+		throw startedGenerationError(this, error, jobId, itemIndex);
 	}
 	if (generation.status === 'failed') throw generationRejected(this, generation, itemIndex);
 
@@ -248,8 +368,12 @@ export async function generateImage(
 		return [{ json, pairedItem: { item: itemIndex } }];
 	}
 	const binaryPropertyName = this.getNodeParameter('binaryPropertyName', itemIndex, 'data') as string;
-	const binary = await downloadFirstFile(this, generation, binaryPropertyName, itemIndex);
-	return [{ json, binary, pairedItem: { item: itemIndex } }];
+	try {
+		const binary = await downloadFirstFile(this, generation, binaryPropertyName, itemIndex);
+		return [{ json, binary, pairedItem: { item: itemIndex } }];
+	} catch (error) {
+		throw startedGenerationError(this, error, jobId, itemIndex);
+	}
 }
 
 export async function generateSpeech(
@@ -267,9 +391,14 @@ export async function generateSpeech(
 	};
 	if (nonEmpty(options.style)) body.style = options.style;
 	if (nonEmpty(options.languageCode)) body.language_code = options.languageCode;
-	if (nonEmpty(options.idempotencyKey)) body.idempotency_key = options.idempotencyKey;
 
-	const generation = await tokenomatApiRequest(this, 'media', 'POST', '/speech', body);
+	const generation = await startGeneration(
+		this,
+		'/speech',
+		body,
+		itemIndex,
+		nonEmpty(options.idempotencyKey),
+	);
 	if (generation.status === 'failed') throw generationRejected(this, generation, itemIndex);
 
 	const json = toGenerationJson(generation);
@@ -278,8 +407,12 @@ export async function generateSpeech(
 		return [{ json, pairedItem: { item: itemIndex } }];
 	}
 	const binaryPropertyName = this.getNodeParameter('binaryPropertyName', itemIndex, 'data') as string;
-	const binary = await downloadFirstFile(this, generation, binaryPropertyName, itemIndex);
-	return [{ json, binary, pairedItem: { item: itemIndex } }];
+	try {
+		const binary = await downloadFirstFile(this, generation, binaryPropertyName, itemIndex);
+		return [{ json, binary, pairedItem: { item: itemIndex } }];
+	} catch (error) {
+		throw startedGenerationError(this, error, nonEmpty(generation.job_id) ?? 'unknown', itemIndex);
+	}
 }
 
 export async function getGeneration(
@@ -287,13 +420,15 @@ export async function getGeneration(
 	itemIndex: number,
 ): Promise<INodeExecutionData[]> {
 	const jobId = this.getNodeParameter('jobId', itemIndex) as string;
-	const generation = await tokenomatApiRequest(
-		this,
-		'media',
-		'GET',
-		`/generations/${encodeURIComponent(jobId.trim())}`,
-	);
-	return [{ json: toGenerationJson(generation), pairedItem: { item: itemIndex } }];
+	const generation = await readGeneration(this, jobId.trim(), itemIndex);
+	const json = toGenerationJson(generation);
+	const download = this.getNodeParameter('download', itemIndex, false) as boolean;
+	if (!download || generation.status !== 'completed') {
+		return [{ json, pairedItem: { item: itemIndex } }];
+	}
+	const binaryPropertyName = this.getNodeParameter('binaryPropertyName', itemIndex, 'data') as string;
+	const binary = await downloadFirstFile(this, generation, binaryPropertyName, itemIndex);
+	return [{ json, binary, pairedItem: { item: itemIndex } }];
 }
 
 export async function getGenerations(
@@ -333,5 +468,8 @@ export async function getGenerations(
 		before = nonEmpty(page.next_before);
 		if (rows.length === 0 || !before) break;
 	}
-	return generations.map((generation) => ({ json: generation, pairedItem: { item: itemIndex } }));
+	return generations.map((generation) => ({
+		json: toGenerationJson(generation),
+		pairedItem: { item: itemIndex },
+	}));
 }

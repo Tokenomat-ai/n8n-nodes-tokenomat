@@ -17,9 +17,9 @@ the current guide needs: an OpenAI credential with a custom Base URL and a per-m
 | No runtime dependencies | Verification guidelines; lint rule `no-runtime-dependencies` | `dependencies` is empty. Only `n8n-workflow` and `@n8n/ai-node-sdk` are used, both as peer dependencies provided by n8n (lint rule `valid-peer-dependencies` allows exactly these two). |
 | No access to environment variables or the file system; restricted globals and imports | Verification guidelines; lint rules `no-restricted-globals`, `no-restricted-imports` | All settings come from the credential and node parameters. Waiting for an image uses `sleep` from `n8n-workflow`, not `setTimeout`. |
 | One package integrates one third-party service | Verification guidelines, "Node types" | The package talks only to Tokenomat: the gateway (`api.tokenomat.ai/v1`) and the media API (`tokenomat.ai/api/media`). |
-| Use the vendor's REST API; MCP JSON-RPC clients are not allowed | Lint rule `no-mcp-protocol-client` in `@n8n/eslint-plugin-community-nodes` ("If the vendor has no REST API, the package is not currently eligible for verification") | Balance, usage and prices exist today only as MCP tools (`tokenomat.ai/api/mcp`). They are **not** in the node. See [Not included](#not-included-and-why). |
+| Use the vendor's REST API; MCP JSON-RPC clients are not allowed | Lint rule `no-mcp-protocol-client` in `@n8n/eslint-plugin-community-nodes` ("If the vendor has no REST API, the package is not currently eligible for verification") | Balance, usage and prices were MCP tools only until 8 December 2026; read-only REST endpoints now exist (`tokenomat.ai/api/v1/account`, `/api/v1/models/prices`, `/api/v1/media/models`). They are **not** in the node yet. See [Not included](#not-included-and-why). |
 | MIT license, public GitHub repository that matches the npm `repository` field, README with usage and authentication | Verification guidelines, "Package source" and "Documentation" | `LICENSE`, `README.md`, `repository` set to `https://github.com/Tokenomat-ai/n8n-nodes-tokenomat`. |
-| From 1 May 2026: publish from GitHub Actions with an npm provenance statement; local publishes are not accepted for verification | Submit community nodes; Verification guidelines | `.github/workflows/publish.yml` from the scaffold: a version tag starts `npm run release`, which lints, builds and runs `npm publish` with provenance. `prepublishOnly` blocks a plain local `npm publish`. |
+| From 1 May 2026: publish from GitHub Actions with an npm provenance statement; local publishes are not accepted for verification | Submit community nodes; Verification guidelines | `.github/workflows/publish.yml` from the scaffold: a version tag starts `npm run release`, which in CI lints, builds and runs `npm publish` with provenance. 0.1.0 was published locally before the workflow was set up; every version from 0.1.1 comes from the workflow. See [Releases](#releases). |
 | English only; UX guidelines (Resource and Operation pattern, Title Case labels, "Get Many", "Simplify", placeholders that start with "e.g.") | Verification guidelines; [UX guidelines](https://docs.n8n.io/connect/create-nodes/build-your-node/reference/ux-guidelines/) | Followed in every parameter. The model picker is a Resource Locator with "From List" as the default mode. |
 | n8n may reject nodes that compete with its paid features | Submit community nodes | Not applicable: n8n ships many model-provider nodes; this one adds a provider. |
 
@@ -79,13 +79,20 @@ Decisions:
 - **Chat Completions for every text model** in Message a Model. All catalog models accept it for plain messages
   (checked live with Claude, GPT and Gemini models). The output limit is sent as `max_completion_tokens` for GPT models and
   `max_tokens` for the others.
-- **Model picker** is a Resource Locator: "From List" loads `GET /models` with the user's key (so it honours the
-  key's allowed models), "ID" accepts any model ID.
+- **Model picker** is a Resource Locator: "From List" loads `GET /models` with the user's key (the whole text catalog;
+  the key's allowed models are enforced when a request is sent), "ID" accepts any model ID.
 - **Simplify** (on by default) returns `content`, `role`, `finish_reason`, `model`, `id` and `usage` reduced to the
   token counters that every model reports (`prompt_tokens`, `completion_tokens`, `total_tokens`, `cached_tokens`,
   `reasoning_tokens`).
-- **Image and speech models are static option lists**: the media catalog is available only as an MCP tool. A model
-  that is not in the list can be entered with an expression.
+- **Image and speech models are static option lists**: the media catalog was an MCP tool only when the node was
+  written; `GET /api/v1/media/models` exists since 8 December 2026 and can replace the lists in a later version. A
+  model that is not in the list can be entered with an expression.
+- **Retries that never charge twice** (0.1.2): image and speech requests carry an idempotency key. When the user sets
+  none, the node builds one from the execution ID, the node ID, `$runIndex` and the item index, so **Retry On Fail**
+  (same run) gets the generation that was already started, while a new execution starts a new one. A replayed key
+  whose generation failed is replaced by a fresh key: a failed generation is not charged. A 429 from the media rate
+  limit (10 a minute) is waited out, 20 seconds up to three times; status polls and downloads retry short network and
+  5xx errors; an error after the start names the job ID.
 - **One image per call.** Batches (`number_of_images > 1`) need a quote-and-confirm round trip; a loop in n8n does
   the same without it.
 - **Still processing after the wait** returns the item with `status: "processing"` and the `job_id` instead of
@@ -106,13 +113,23 @@ Decisions:
 
 | Feature | Why not | What would unlock it |
 |---|---|---|
-| Account balance, usage, bill explanation | Only MCP tools today (`get_account`, `get_usage`, `explain_bill`); MCP clients are banned in community nodes | A REST endpoint with key authentication, for example `GET /v1/account` and `GET /v1/usage` |
-| Prices in Model → Get Many | `GET /v1/models` returns IDs and vendors, no prices; prices are in the MCP tool `list_models` | Price fields in `GET /v1/models`, or a REST price list |
-| Live list of image and speech models with prices | Media catalog is the MCP tool `list_models` | `GET /api/media/models` |
+| Account balance, usage, bill explanation | Were MCP tools only; `GET /api/v1/account` exists since 8 December 2026, usage and bill explanation are still MCP only | Account → Get in a later minor version; a REST usage endpoint |
+| Prices in Model → Get Many | `GET /v1/models` returns IDs and vendors, no prices | `GET /api/v1/models/prices` exists since 8 December 2026; a later minor version |
+| Live list of image and speech models with prices | The media catalog was an MCP tool only | `GET /api/v1/media/models` exists since 8 December 2026; a later minor version |
 | Video generation and video editing | Mandatory quote-and-confirm flow and jobs of 1 to 10+ minutes; kept out of the first version | A later minor version: "Maximum Cost (USD)" parameter that confirms the quote automatically |
 | Image editing by `source_generation_id`, two-speaker speech | Kept out of the first version to keep it small | A later minor version |
 | Second-opinion tools (`advise`, `consensus`, `review_diff`) | They are built for coding agents; no demand in workflow automation yet | Can be added if users ask |
 | Anthropic Messages API | Chat Completions covers the same models for workflow use | — |
+
+## Releases
+
+In CI, `npm run release` (`n8n-node release`) only lints, builds and publishes. Run locally, it starts `release-it`,
+which rewrites `CHANGELOG.md` with `auto-changelog`. Releases are therefore made by hand:
+
+1. Set the version in `package.json` and `package-lock.json`, add the entry to `CHANGELOG.md`.
+2. `npm run lint` and `npm run build`.
+3. Commit, tag `X.Y.Z` (no `v` prefix), push the commit and the tag. The **Publish** workflow publishes the tag with
+   provenance through npm Trusted Publishing.
 
 ## Verification status (0.1.0, 8 December 2026)
 
@@ -144,8 +161,11 @@ Not checked:
 - Generation → Get with a job that is still processing, the `maxWaitSeconds` timeout path, reference images.
 - The scanner's `provenance` and `source` checks: they need the published package and the public repository.
 
+Changes in 0.1.2 (retries, idempotency keys, Generation → Get download, texts) were checked with build, strict lint
+and TypeScript; they were not re-run in a live n8n.
+
 Known limits:
 
 - With GPT models n8n shows an estimated token count for the Chat Model sub-node (the Responses path does not hand
   the reported usage to n8n's token counter). The charge on the Tokenomat side is exact.
-- Balance, prices and usage have no REST endpoint, so the node cannot show them (see "Not included, and why").
+- Balance, prices and usage are not in the node yet (see "Not included, and why").

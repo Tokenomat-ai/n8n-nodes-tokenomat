@@ -42,6 +42,27 @@ function responseBody(error: unknown): IDataObject | undefined {
 	return undefined;
 }
 
+/** The HTTP status of a failed request, wherever the HTTP helper of this n8n version keeps it. */
+export function httpStatusOf(error: unknown): number | undefined {
+	if (!isObject(error)) return undefined;
+	for (const holder of [error, error.cause, error.context]) {
+		if (!isObject(holder)) continue;
+		const response = isObject(holder.response) ? holder.response : {};
+		for (const value of [holder.httpCode, holder.status, holder.statusCode, response.status, response.statusCode]) {
+			const status = Number(value);
+			if (Number.isInteger(status) && status >= 100 && status < 600) return status;
+		}
+	}
+	return undefined;
+}
+
+/**
+ * Hints of the media API that name tools of the Tokenomat MCP server. They help chat agents, not n8n users, so the
+ * node leaves them out of its errors.
+ */
+const MCP_TOOL_HINT =
+	/\b(generate_image|generate_video|generate_speech|edit_image|edit_video|get_generation|list_generations|list_models|get_account|confirm_cost|top_up|delete_generation)\b/;
+
 /**
  * What Tokenomat answered, in its own words. The gateway answers `{ error: { message, type, code } }`,
  * the media API answers `{ error_code, message, next_step }`.
@@ -59,7 +80,8 @@ export function describeApiResponse(
 	const message = text(body.message);
 	if (!message) return undefined;
 	const code = text(body.error_code);
-	const nextStep = text(body.next_step);
+	const hint = text(body.next_step);
+	const nextStep = hint && !MCP_TOOL_HINT.test(hint) ? hint : undefined;
 	const description = [nextStep, code ? `Tokenomat code: ${code}` : undefined]
 		.filter((part) => part !== undefined)
 		.join(' ');

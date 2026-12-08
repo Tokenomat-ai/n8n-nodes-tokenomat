@@ -44,7 +44,8 @@ After the installation, search for **Tokenomat** in the nodes panel.
 Keep the default addresses. When you save the credential, n8n tests the key with a free request to the models list.
 
 You can limit a key in your Tokenomat account: a total budget, a daily cap and a list of allowed models. The limits
-apply to every workflow that uses the key.
+apply to every workflow that uses the key. The model list in the node shows the whole catalog; a model that the key
+does not allow is refused when the request is sent.
 
 ## Operations
 
@@ -64,7 +65,7 @@ apply to every workflow that uses the key.
 
 | Operation | What it does |
 |---|---|
-| Get Many | Lists the text models available to your API key. Free. |
+| Get Many | Lists the text models of the Tokenomat catalog. Free. |
 
 Prices per 1M tokens are on the [models page](https://tokenomat.ai/models?utm_source=n8n&utm_medium=node).
 
@@ -85,13 +86,25 @@ The output includes `job_id`, `status`, `cost_charged_usd`, `balance_available_u
 is not ready within the maximum wait time, the item is returned with the status `processing`; read it later with
 **Generation → Get**. A generation that does not complete is not charged.
 
+### Limits and retries
+
+- An account can start 10 image and speech generations a minute. Above it Tokenomat answers 429 before anything is
+  held; the node waits 20 seconds and sends the request again, up to three times.
+- When **Idempotency Key** is empty, the node sends a key of its own made of the execution, the node, the run and the
+  item. With **Retry On Fail**, the retry gets the generation that was already started instead of a second charge. A
+  new execution gets new keys. Set your own key to deduplicate across executions, for example
+  `{{ $json.orderId }}-cover`.
+- Checking the status and downloading the file survive short network errors. If they still fail, the error names the
+  job ID, so the paid result can be read with **Generation → Get**.
+
 ### Speech
 
 | Operation | What it does |
 |---|---|
 | Generate | Turns text into natural speech and returns a WAV file. |
 
-- **Text** (up to 6,000 characters), **Voice** (30 voices).
+- **Text**: together with the style up to 8,000 bytes in UTF-8, about 8,000 Latin or 4,000 Cyrillic characters.
+- **Voice** (30 voices).
 - **Download Audio**: on by default. The audio is put into a binary field (`data`).
 - **Options**: Style (direction for the voice), Language, Idempotency Key.
 
@@ -102,7 +115,8 @@ is not ready within the maximum wait time, the item is returned with the status 
 | Get | Returns the status, the cost and fresh file links of an image, speech or video generation. Free. |
 | Get Many | Lists the recent generations of your account, with filters by type, status and date. Free. |
 
-Generated files are kept for 30 days. File links are valid for 24 hours; **Get** returns fresh links.
+Generated files are kept for 30 days. File links are valid for 24 hours; **Get** returns fresh links. Turn on
+**Download File** in **Get** to put the first file of a completed generation into a binary field.
 
 ## Tokenomat Chat Model
 
@@ -111,7 +125,8 @@ AI node.
 
 - **Model**: choose from the list or enter a model ID.
 - **Options → API**: `Automatic` by default. GPT models are called through the Responses API, Claude and Gemini
-  models through Chat Completions. This is the combination in which the AI Agent calls tools with every model.
+  models through Chat Completions, so no switch is needed. AI Agent tool calls through this node were tested with
+  Claude Haiku 5.5 and GPT-6 Luna.
 - **Options**: Maximum Number of Tokens, Sampling Temperature, Top P, Timeout, Max Retries.
 
 The **Tokenomat** node itself can also be attached to the **Tool** input of an AI Agent, so the agent can, for
@@ -134,8 +149,8 @@ credential in the Tokenomat nodes.
 - Requests are paid from the prepaid balance of your Tokenomat account. Top up on the
   [billing page](https://tokenomat.ai/profile/billing?utm_source=n8n&utm_medium=node).
 - Text models are billed by tokens at the developers' list prices. `usage` in the output shows the token counts.
-- Image and speech generation is billed per generation. The price is held when a job starts and charged when it
-  completes. A generation that does not complete is not charged.
+- Images are billed per generation, speech by the length of the text. The price is held when a job starts and
+  charged when it completes. A generation that does not complete is not charged.
 - **Model → Get Many**, **Generation → Get** and **Generation → Get Many** are free.
 
 ## Compatibility

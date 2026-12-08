@@ -16,6 +16,24 @@ export const generationFields: INodeProperties[] = [
 		displayOptions: { show: showForGet },
 	},
 	{
+		displayName: 'Download File',
+		name: 'download',
+		type: 'boolean',
+		default: false,
+		description:
+			'Whether to download the first file of a completed generation into a binary field. Files are kept for 30 days.',
+		displayOptions: { show: showForGet },
+	},
+	{
+		displayName: 'Put Output in Field',
+		name: 'binaryPropertyName',
+		type: 'string',
+		default: 'data',
+		placeholder: 'e.g. data',
+		hint: 'The name of the output binary field to put the file in',
+		displayOptions: { show: { ...showForGet, download: [true] } },
+	},
+	{
 		displayName: 'Return All',
 		name: 'returnAll',
 		type: 'boolean',

@@ -45,7 +45,7 @@ export const speechFields: INodeProperties[] = [
 		default: '',
 		placeholder: 'e.g. Welcome to our weekly product update',
 		description:
-			'The exact text to speak, up to 6000 characters. Inline tags such as [whispers] or [laughs] are supported.',
+			'The exact text to speak. Together with the style it may take up to 8,000 bytes in UTF-8: about 8,000 Latin or 4,000 Cyrillic characters. Inline tags such as [whispers] or [laughs] are supported.',
 		displayOptions: { show: showForGenerate },
 	},
 	{
@@ -90,7 +90,7 @@ export const speechFields: INodeProperties[] = [
 				default: '',
 				placeholder: 'e.g. episode-12-intro',
 				description:
-					'A unique string of up to 64 characters. A retry with the same key never charges twice and returns the original audio.',
+					'A unique string of up to 64 characters. A retry with the same key never charges twice and returns the original audio. Leave empty to let the node use a key of its own for this execution and item, so Retry On Fail never charges twice.',
 			},
 			{
 				displayName: 'Language',

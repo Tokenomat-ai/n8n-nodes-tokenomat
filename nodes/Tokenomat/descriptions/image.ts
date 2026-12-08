@@ -56,7 +56,7 @@ export const imageFields: INodeProperties[] = [
 		type: 'options',
 		default: '1:1',
 		description:
-			'The shape of the image. The panoramic ratios 1:4, 4:1, 1:8, 8:1 and 9:21 work only with Nano Banana models.',
+			'The shape of the image. The panoramic ratios 1:4, 4:1, 1:8 and 8:1 work only with Nano Banana models, and 9:21 only with Nano Banana 2.1.',
 		displayOptions: { show: showForGenerate },
 		options: ASPECT_RATIOS.map((ratio) => ({ name: ratio, value: ratio })),
 	},
@@ -117,7 +117,7 @@ export const imageFields: INodeProperties[] = [
 				default: '',
 				placeholder: 'e.g. order-1042-cover',
 				description:
-					'A unique string of up to 64 characters. A retry with the same key never charges twice and returns the original job.',
+					'A unique string of up to 64 characters. A retry with the same key never charges twice and returns the original job. Leave empty to let the node use a key of its own for this execution and item, so Retry On Fail never charges twice.',
 			},
 			{
 				displayName: 'Maximum Wait Time (Seconds)',
