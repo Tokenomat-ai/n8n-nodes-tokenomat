@@ -1,0 +1,115 @@
+import type { INodeProperties } from 'n8n-workflow';
+
+const showForGenerate = { resource: ['speech'], operation: ['generate'] };
+
+const VOICES = [
+	'Achernar',
+	'Achird',
+	'Algenib',
+	'Algieba',
+	'Alnilam',
+	'Aoede',
+	'Autonoe',
+	'Callirrhoe',
+	'Charon',
+	'Despina',
+	'Enceladus',
+	'Erinome',
+	'Fenrir',
+	'Gacrux',
+	'Iapetus',
+	'Kore',
+	'Laomedeia',
+	'Leda',
+	'Orus',
+	'Puck',
+	'Pulcherrima',
+	'Rasalgethi',
+	'Sadachbia',
+	'Sadaltager',
+	'Schedar',
+	'Sulafat',
+	'Umbriel',
+	'Vindemiatrix',
+	'Zephyr',
+	'Zubenelgenubi',
+];
+
+export const speechFields: INodeProperties[] = [
+	{
+		displayName: 'Text',
+		name: 'text',
+		type: 'string',
+		typeOptions: { rows: 3 },
+		required: true,
+		default: '',
+		placeholder: 'e.g. Welcome to our weekly product update',
+		description:
+			'The exact text to speak, up to 6000 characters. Inline tags such as [whispers] or [laughs] are supported.',
+		displayOptions: { show: showForGenerate },
+	},
+	{
+		displayName: 'Voice',
+		name: 'voice',
+		type: 'options',
+		default: 'Kore',
+		description: 'The voice that reads the text',
+		displayOptions: { show: showForGenerate },
+		options: VOICES.map((voice) => ({ name: voice, value: voice })),
+	},
+	{
+		displayName: 'Download Audio',
+		name: 'download',
+		type: 'boolean',
+		default: true,
+		description:
+			'Whether to download the WAV file into a binary field. When turned off, the output contains only a link, which is valid for 24 hours.',
+		displayOptions: { show: showForGenerate },
+	},
+	{
+		displayName: 'Put Output in Field',
+		name: 'binaryPropertyName',
+		type: 'string',
+		default: 'data',
+		placeholder: 'e.g. data',
+		hint: 'The name of the output binary field to put the audio in',
+		displayOptions: { show: { ...showForGenerate, download: [true] } },
+	},
+	{
+		displayName: 'Options',
+		name: 'options',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
+		displayOptions: { show: showForGenerate },
+		options: [
+			{
+				displayName: 'Idempotency Key',
+				name: 'idempotencyKey',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. episode-12-intro',
+				description:
+					'A unique string of up to 64 characters. A retry with the same key never charges twice and returns the original audio.',
+			},
+			{
+				displayName: 'Language',
+				name: 'languageCode',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. en-US',
+				description: 'The locale of the text as a BCP-47 code. Leave empty to detect it automatically.',
+			},
+			{
+				displayName: 'Style',
+				name: 'style',
+				type: 'string',
+				typeOptions: { rows: 2 },
+				default: '',
+				placeholder: 'e.g. Calm narrator, slow pace',
+				description:
+					'Direction for the voice: persona, scene, emotion, accent or pace, up to 1500 characters',
+			},
+		],
+	},
+];

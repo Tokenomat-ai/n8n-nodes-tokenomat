@@ -1,0 +1,58 @@
+{
+	"name": "Tokenomat: AI Agent with Tokenomat Chat Model",
+	"nodes": [
+		{
+			"parameters": {},
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [0, 0]
+		},
+		{
+			"parameters": {
+				"promptType": "define",
+				"text": "What is 17 * 23? Use the calculator.",
+				"options": {}
+			},
+			"name": "AI Agent",
+			"type": "@n8n/n8n-nodes-langchain.agent",
+			"typeVersion": 3.1,
+			"position": [240, 0]
+		},
+		{
+			"parameters": {
+				"model": {
+					"__rl": true,
+					"mode": "id",
+					"value": "claude-haiku-5-5"
+				},
+				"options": {}
+			},
+			"name": "Tokenomat Chat Model",
+			"type": "n8n-nodes-tokenomat.lmChatTokenomat",
+			"typeVersion": 1,
+			"position": [240, 200]
+		},
+		{
+			"parameters": {},
+			"name": "Calculator",
+			"type": "@n8n/n8n-nodes-langchain.toolCalculator",
+			"typeVersion": 1,
+			"position": [480, 200]
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]]
+		},
+		"Tokenomat Chat Model": {
+			"ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]]
+		},
+		"Calculator": {
+			"ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
+		}
+	},
+	"settings": {
+		"executionOrder": "v1"
+	}
+}

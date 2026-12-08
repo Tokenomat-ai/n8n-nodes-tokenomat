@@ -1,0 +1,22 @@
+{
+	"node": "n8n-nodes-tokenomat.tokenomat",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["AI"],
+	"subcategories": {
+		"AI": ["Miscellaneous", "Root Nodes"]
+	},
+	"alias": ["LLM", "AI", "chat", "Claude", "GPT", "Gemini", "image", "speech", "text to speech"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://tokenomat.ai/docs/n8n?utm_source=n8n&utm_medium=node"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://tokenomat.ai/docs/n8n?utm_source=n8n&utm_medium=node"
+			}
+		]
+	}
+}

@@ -1,0 +1,23 @@
+{
+	"node": "n8n-nodes-tokenomat.lmChatTokenomat",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["AI"],
+	"subcategories": {
+		"AI": ["Language Models", "Root Nodes"],
+		"Language Models": ["Chat Models (Recommended)"]
+	},
+	"alias": ["LLM", "chat model", "Claude", "GPT", "Gemini"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://tokenomat.ai/docs/n8n?utm_source=n8n&utm_medium=node"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://tokenomat.ai/docs/n8n?utm_source=n8n&utm_medium=node"
+			}
+		]
+	}
+}

@@ -1,0 +1,63 @@
+{
+	"name": "Tokenomat: message a model",
+	"nodes": [
+		{
+			"parameters": {},
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [0, 0]
+		},
+		{
+			"parameters": {
+				"resource": "model",
+				"operation": "getAll",
+				"returnAll": true
+			},
+			"name": "List Models",
+			"type": "n8n-nodes-tokenomat.tokenomat",
+			"typeVersion": 1,
+			"position": [240, -120]
+		},
+		{
+			"parameters": {
+				"resource": "text",
+				"operation": "message",
+				"model": {
+					"__rl": true,
+					"mode": "id",
+					"value": "claude-haiku-5-5"
+				},
+				"messages": {
+					"values": [
+						{
+							"role": "user",
+							"content": "In one short sentence: what is workflow automation?"
+						}
+					]
+				},
+				"simplify": true,
+				"options": {
+					"maxTokens": 100
+				}
+			},
+			"name": "Message a Model",
+			"type": "n8n-nodes-tokenomat.tokenomat",
+			"typeVersion": 1,
+			"position": [240, 120]
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{ "node": "List Models", "type": "main", "index": 0 },
+					{ "node": "Message a Model", "type": "main", "index": 0 }
+				]
+			]
+		}
+	},
+	"settings": {
+		"executionOrder": "v1"
+	}
+}

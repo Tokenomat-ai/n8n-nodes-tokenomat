@@ -1,0 +1,158 @@
+# n8n-nodes-tokenomat
+
+This is an [n8n](https://n8n.io) community node for [Tokenomat](https://tokenomat.ai/?utm_source=n8n&utm_medium=node).
+
+Tokenomat is a pay-as-you-go API gateway: one API key and one prepaid USD balance for Claude, GPT and Gemini text
+models, plus image and speech generation. Text models are billed at the developers' list prices. There is no
+subscription.
+
+The package adds two nodes and one credential to n8n:
+
+- **Tokenomat**: message a model, list models, generate images and speech, read generation results.
+- **Tokenomat Chat Model**: a chat model for the **AI Agent** and other AI nodes.
+- **Tokenomat API** credential: your API key. The gateway address is filled in for you.
+
+[Installation](#installation) · [Credentials](#credentials) · [Operations](#operations) ·
+[Tokenomat Chat Model](#tokenomat-chat-model) · [Example workflows](#example-workflows) ·
+[Compatibility](#compatibility) · [Resources](#resources)
+
+## Installation
+
+Follow the [installation guide](https://docs.n8n.io/integrations/community-nodes/installation/) in the n8n
+community nodes documentation.
+
+1. In n8n, open **Settings → Community nodes**.
+2. Select **Install**.
+3. Enter `n8n-nodes-tokenomat` as the npm package name.
+4. Agree to the risks of using community nodes and select **Install**.
+
+After the installation, search for **Tokenomat** in the nodes panel.
+
+## Credentials
+
+1. Create an account at [tokenomat.ai](https://tokenomat.ai/?utm_source=n8n&utm_medium=node) and top up the balance.
+2. Create an API key on the [API keys page](https://tokenomat.ai/profile/keys?utm_source=n8n&utm_medium=node). The
+   key starts with `tm_live_`.
+3. In n8n, create a **Tokenomat API** credential and paste the key into **API Key**.
+
+| Field | Value |
+|---|---|
+| API Key | Your `tm_live_…` key |
+| Base URL | `https://api.tokenomat.ai/v1` (default, used for text models) |
+| Media URL | `https://tokenomat.ai/api/media` (default, used for images and speech) |
+
+Keep the default addresses. When you save the credential, n8n tests the key with a free request to the models list.
+
+You can limit a key in your Tokenomat account: a total budget, a daily cap and a list of allowed models. The limits
+apply to every workflow that uses the key.
+
+## Operations
+
+### Text
+
+| Operation | What it does |
+|---|---|
+| Message a Model | Sends one or more messages to a Claude, GPT or Gemini model and returns the answer. |
+
+- **Model**: choose from the list loaded from your account, or enter a model ID such as `claude-haiku-5-5`.
+- **Messages**: one or more messages with the role User, Assistant or System.
+- **Simplify**: on by default. Returns `content`, `role`, `finish_reason`, `model`, `id` and `usage` (token
+  counts). Turn it off for the full Chat Completions response.
+- **Options**: Maximum Number of Tokens, Sampling Temperature, Top P.
+
+### Model
+
+| Operation | What it does |
+|---|---|
+| Get Many | Lists the text models available to your API key. Free. |
+
+Prices per 1M tokens are on the [models page](https://tokenomat.ai/models?utm_source=n8n&utm_medium=node).
+
+### Image
+
+| Operation | What it does |
+|---|---|
+| Generate | Creates an image from a text prompt, optionally with reference images. |
+
+- **Model**, **Prompt**, **Aspect Ratio**, **Resolution**.
+- **Wait for Completion**: on by default. The node waits until the image is ready, usually 10 to 60 seconds. Turn it
+  off to get the job ID at once.
+- **Download Image**: on by default. The image is put into a binary field (`data`). When it is off, the output
+  contains links that are valid for 24 hours.
+- **Options**: Negative Prompt, Output Format, Reference Images, Seed, Idempotency Key, Maximum Wait Time.
+
+The output includes `job_id`, `status`, `cost_charged_usd`, `balance_available_usd`, `files` and `url`. If the image
+is not ready within the maximum wait time, the item is returned with the status `processing`; read it later with
+**Generation → Get**. A generation that does not complete is not charged.
+
+### Speech
+
+| Operation | What it does |
+|---|---|
+| Generate | Turns text into natural speech and returns a WAV file. |
+
+- **Text** (up to 6,000 characters), **Voice** (30 voices).
+- **Download Audio**: on by default. The audio is put into a binary field (`data`).
+- **Options**: Style (direction for the voice), Language, Idempotency Key.
+
+### Generation
+
+| Operation | What it does |
+|---|---|
+| Get | Returns the status, the cost and fresh file links of an image, speech or video generation. Free. |
+| Get Many | Lists the recent generations of your account, with filters by type, status and date. Free. |
+
+Generated files are kept for 30 days. File links are valid for 24 hours; **Get** returns fresh links.
+
+## Tokenomat Chat Model
+
+Connect **Tokenomat Chat Model** to the **Chat Model** input of an **AI Agent**, a **Basic LLM Chain** or another
+AI node.
+
+- **Model**: choose from the list or enter a model ID.
+- **Options → API**: `Automatic` by default. GPT models are called through the Responses API, Claude and Gemini
+  models through Chat Completions. This is the combination in which the AI Agent calls tools with every model.
+- **Options**: Maximum Number of Tokens, Sampling Temperature, Top P, Timeout, Max Retries.
+
+The **Tokenomat** node itself can also be attached to the **Tool** input of an AI Agent, so the agent can, for
+example, generate an image or list the models.
+
+## Example workflows
+
+Ready-to-import workflows are in the [`examples`](./examples) folder:
+
+- [`message-a-model.json`](./examples/message-a-model.json): list the models and send one message.
+- [`ai-agent-with-tokenomat-chat-model.json`](./examples/ai-agent-with-tokenomat-chat-model.json): an AI Agent with
+  the Tokenomat Chat Model and a calculator tool.
+- [`generate-an-image.json`](./examples/generate-an-image.json): generate an image and get it as a binary file.
+
+In n8n, open a new workflow, select **Import from File** and choose a file. Then select your **Tokenomat API**
+credential in the Tokenomat nodes.
+
+## Billing
+
+- Requests are paid from the prepaid balance of your Tokenomat account. Top up on the
+  [billing page](https://tokenomat.ai/profile/billing?utm_source=n8n&utm_medium=node).
+- Text models are billed by tokens at the developers' list prices. `usage` in the output shows the token counts.
+- Image and speech generation is billed per generation. The price is held when a job starts and charged when it
+  completes. A generation that does not complete is not charged.
+- **Model → Get Many**, **Generation → Get** and **Generation → Get Many** are free.
+
+## Compatibility
+
+- Tested with n8n 2.50.8 (self-hosted, Node.js 24).
+- The Tokenomat Chat Model node uses the n8n AI Node SDK (`@n8n/ai-node-sdk`), which n8n provides. It needs an n8n
+  version that includes this SDK.
+- The package has no runtime dependencies.
+
+## Resources
+
+- [Tokenomat n8n guide](https://tokenomat.ai/docs/n8n?utm_source=n8n&utm_medium=node)
+- [Models and prices](https://tokenomat.ai/models?utm_source=n8n&utm_medium=node)
+- [Service status](https://tokenomat.ai/status?utm_source=n8n&utm_medium=node)
+- [n8n community nodes documentation](https://docs.n8n.io/integrations/#community-nodes)
+- Support: [support@tokenomat.ai](mailto:support@tokenomat.ai)
+
+## License
+
+[MIT](./LICENSE)

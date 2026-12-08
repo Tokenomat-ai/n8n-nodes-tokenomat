@@ -1,0 +1,67 @@
+{
+	"name": "n8n-nodes-tokenomat",
+	"version": "0.1.0",
+	"description": "n8n community node for Tokenomat: one API key and one prepaid balance for Claude, GPT and Gemini models, plus image and speech generation",
+	"license": "MIT",
+	"homepage": "https://tokenomat.ai/docs/n8n?utm_source=n8n&utm_medium=node",
+	"keywords": [
+		"n8n-community-node-package",
+		"n8n",
+		"tokenomat",
+		"ai",
+		"llm",
+		"chat-model",
+		"claude",
+		"gpt",
+		"gemini",
+		"image-generation",
+		"text-to-speech"
+	],
+	"author": {
+		"name": "Tokenomat",
+		"email": "support@tokenomat.ai"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/Tokenomat-ai/n8n-nodes-tokenomat.git"
+	},
+	"bugs": {
+		"url": "https://github.com/Tokenomat-ai/n8n-nodes-tokenomat/issues"
+	},
+	"scripts": {
+		"build": "n8n-node build",
+		"build:watch": "tsc --watch",
+		"dev": "n8n-node dev",
+		"lint": "n8n-node lint",
+		"lint:fix": "n8n-node lint --fix",
+		"release": "n8n-node release",
+		"prepublishOnly": "n8n-node prerelease"
+	},
+	"files": [
+		"dist",
+		"!dist/tsconfig.tsbuildinfo"
+	],
+	"n8n": {
+		"n8nNodesApiVersion": 1,
+		"aiNodeSdkVersion": 1,
+		"strict": true,
+		"credentials": [
+			"dist/credentials/TokenomatApi.credentials.js"
+		],
+		"nodes": [
+			"dist/nodes/Tokenomat/Tokenomat.node.js",
+			"dist/nodes/LmChatTokenomat/LmChatTokenomat.node.js"
+		]
+	},
+	"devDependencies": {
+		"@n8n/node-cli": "*",
+		"eslint": "9.32.0",
+		"prettier": "3.6.2",
+		"release-it": "^21.1.0",
+		"typescript": "5.9.2"
+	},
+	"peerDependencies": {
+		"@n8n/ai-node-sdk": "*",
+		"n8n-workflow": "*"
+	}
+}
