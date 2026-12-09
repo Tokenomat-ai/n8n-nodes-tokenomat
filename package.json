@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-tokenomat",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"description": "n8n community node for Tokenomat: one API key and one prepaid balance for Claude, GPT and Gemini models, plus image and speech generation",
 	"license": "MIT",
 	"homepage": "https://tokenomat.ai/docs/n8n?utm_source=n8n&utm_medium=node",

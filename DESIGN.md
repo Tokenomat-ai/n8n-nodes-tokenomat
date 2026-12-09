@@ -60,6 +60,9 @@ Decision: ship **Tokenomat Chat Model** built on `supplyModel` from the SDK. It 
   different hosts.
 - Authentication: `Authorization: Bearer <key>` added by the credential (`authenticate`), never by node code.
 - Credential test: `GET {Base URL}/models`. It is free and answers `401` for a wrong key.
+- Model order (since 0.1.3): `GET /models` returns IDs alphabetically; the node orders them by `MODEL_RANK` in
+  `shared/models.ts` (arena.ai WebDev, published 2026-11-18, the order of the price table on tokenomat.ai), strongest
+  first, unknown IDs after them alphabetically. Update the list together with the catalog.
 
 ### Node: Tokenomat (programmatic style)
 

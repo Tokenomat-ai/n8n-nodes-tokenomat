@@ -4,6 +4,13 @@ All notable changes to this package are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.1.3 - 2026-12-09
+
+### Changed
+
+- Model lists (the model picker of both nodes and Model → Get Many) are ordered by strength: the arena.ai WebDev
+  leaderboard order used on tokenomat.ai, Claude Fable 5.2 first. Models outside that list follow alphabetically.
+
 ## 0.1.2 - 2026-12-08
 
 ### Fixed

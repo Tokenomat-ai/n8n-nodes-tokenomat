@@ -8,6 +8,7 @@ import type {
 import { NodeApiError, NodeOperationError, sleep } from 'n8n-workflow';
 
 import { describeApiResponse, httpStatusOf, toNodeError } from './shared/errors';
+import { compareModels } from './shared/models';
 import { getApiUrls, tokenomatApiRequest, USER_AGENT } from './shared/transport';
 
 /** The media API returns at most this many generations per page. */
@@ -304,6 +305,7 @@ export async function getModels(
 	const returnAll = this.getNodeParameter('returnAll', itemIndex, true) as boolean;
 	const response = await tokenomatApiRequest(this, 'gateway', 'GET', '/models');
 	let models = Array.isArray(response.data) ? (response.data as IDataObject[]) : [];
+	models = [...models].sort((a, b) => compareModels(String(a.id ?? ''), String(b.id ?? '')));
 	if (!returnAll) {
 		models = models.slice(0, this.getNodeParameter('limit', itemIndex, 50) as number);
 	}

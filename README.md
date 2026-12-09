@@ -65,7 +65,7 @@ does not allow is refused when the request is sent.
 
 | Operation | What it does |
 |---|---|
-| Get Many | Lists the text models of the Tokenomat catalog. Free. |
+| Get Many | Lists the text models of the Tokenomat catalog, strongest first (the arena.ai WebDev order used on tokenomat.ai). Free. |
 
 Prices per 1M tokens are on the [models page](https://tokenomat.ai/models?utm_source=n8n&utm_medium=node).
 

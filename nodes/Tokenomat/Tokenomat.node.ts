@@ -96,7 +96,7 @@ export class Tokenomat implements INodeType {
 					{
 						name: 'Get Many',
 						value: 'getAll',
-						description: 'List the text models of the Tokenomat catalog',
+						description: 'List the text models of the Tokenomat catalog, strongest first',
 						action: 'Get many models',
 					},
 				],

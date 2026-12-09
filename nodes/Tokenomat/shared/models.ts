@@ -13,6 +13,39 @@ const VENDOR_NAMES: Record<string, string> = {
 	google: 'Google',
 };
 
+/**
+ * Order of the model list: strongest first, by the arena.ai WebDev leaderboard (lmarena-ai/leaderboard-dataset,
+ * webdev config, published 2026-11-18) — the same order as the price table on tokenomat.ai. Models that are not
+ * in this list follow in alphabetical order. Update together with the catalog.
+ */
+export const MODEL_RANK: readonly string[] = [
+	'claude-fable-5-2',
+	'claude-opus-5-5',
+	'gpt-6.2-astra',
+	'claude-sonnet-5-5',
+	'gemini-4-carbon',
+	'gemini-4-neon',
+	'gpt-6-astra',
+	'gpt-6.2-sol',
+	'gpt-6.1-sol',
+	'gemini-4-hydrogen',
+	'gemini-4-argon',
+	'claude-haiku-5-5',
+	'gpt-6-luna',
+];
+
+/** Compares model IDs: ranked models first (strongest first), then the rest alphabetically. */
+export function compareModels(a: string, b: string): number {
+	const rankA = MODEL_RANK.indexOf(a);
+	const rankB = MODEL_RANK.indexOf(b);
+	if (rankA !== rankB) {
+		if (rankA === -1) return 1;
+		if (rankB === -1) return -1;
+		return rankA - rankB;
+	}
+	return a.localeCompare(b);
+}
+
 /** Model picker shared by the Tokenomat node and the Tokenomat Chat Model node. */
 export const modelProperty: INodeProperties = {
 	displayName: 'Model',
@@ -21,7 +54,7 @@ export const modelProperty: INodeProperties = {
 	default: { mode: 'list', value: '' },
 	required: true,
 	description:
-		'The model that generates the answer. The list is loaded from your Tokenomat account. <a href="https://tokenomat.ai/models?utm_source=n8n&utm_medium=node" target="_blank">Models and prices</a>.',
+		'The model that generates the answer. The list is loaded from your Tokenomat account, strongest models first. <a href="https://tokenomat.ai/models?utm_source=n8n&utm_medium=node" target="_blank">Models and prices</a>.',
 	modes: [
 		{
 			displayName: 'From List',
@@ -63,7 +96,7 @@ export async function searchModels(
 				model.value.toLowerCase().includes(needle) ||
 				model.description.toLowerCase().includes(needle),
 		)
-		.sort((a, b) => a.name.localeCompare(b.name));
+		.sort((a, b) => compareModels(a.value, b.value));
 
 	return { results };
 }
