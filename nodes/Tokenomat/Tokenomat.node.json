@@ -6,7 +6,7 @@
 	"subcategories": {
 		"AI": ["Miscellaneous", "Root Nodes"]
 	},
-	"alias": ["LLM", "AI", "chat", "Claude", "GPT", "Gemini", "image", "speech", "text to speech"],
+	"alias": ["LLM", "AI", "chat", "Claude", "GPT", "Gemini", "image", "speech", "text to speech", "transcription", "speech to text"],
 	"resources": {
 		"credentialDocumentation": [
 			{

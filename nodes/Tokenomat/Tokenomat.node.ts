@@ -13,7 +13,9 @@ import {
 	getGenerations,
 	getModels,
 	messageModel,
+	transcribeAudio,
 } from './actions';
+import { audioFields } from './descriptions/audio';
 import { generationFields } from './descriptions/generation';
 import { imageFields } from './descriptions/image';
 import { modelFields } from './descriptions/model';
@@ -30,6 +32,7 @@ const ACTIONS: Record<string, Record<string, Action>> = {
 	model: { getAll: getModels },
 	image: { generate: generateImage },
 	speech: { generate: generateSpeech },
+	audio: { transcribe: transcribeAudio },
 	generation: { get: getGeneration, getAll: getGenerations },
 };
 
@@ -42,7 +45,7 @@ export class Tokenomat implements INodeType {
 		version: [1],
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
 		description:
-			'Message Claude, GPT and Gemini models and generate images and speech with one Tokenomat API key',
+			'Message Claude, GPT and Gemini models, generate images and speech and transcribe audio with one Tokenomat API key',
 		defaults: {
 			name: 'Tokenomat',
 		},
@@ -62,6 +65,7 @@ export class Tokenomat implements INodeType {
 				type: 'options',
 				noDataExpression: true,
 				options: [
+					{ name: 'Audio', value: 'audio' },
 					{ name: 'Generation', value: 'generation' },
 					{ name: 'Image', value: 'image' },
 					{ name: 'Model', value: 'model' },
@@ -128,11 +132,27 @@ export class Tokenomat implements INodeType {
 					{
 						name: 'Generate',
 						value: 'generate',
-						description: 'Turn text into natural speech and get a WAV file',
+						description: 'Turn text into natural speech and get a WAV or MP3 file',
 						action: 'Generate speech',
 					},
 				],
 				default: 'generate',
+			},
+			{
+				displayName: 'Operation',
+				name: 'operation',
+				type: 'options',
+				noDataExpression: true,
+				displayOptions: { show: { resource: ['audio'] } },
+				options: [
+					{
+						name: 'Transcribe',
+						value: 'transcribe',
+						description: 'Turn speech in an audio or video file into text',
+						action: 'Transcribe audio',
+					},
+				],
+				default: 'transcribe',
 			},
 			{
 				displayName: 'Operation',
@@ -160,6 +180,7 @@ export class Tokenomat implements INodeType {
 			...modelFields,
 			...imageFields,
 			...speechFields,
+			...audioFields,
 			...generationFields,
 		],
 	};

@@ -3,12 +3,12 @@
 This is an [n8n](https://n8n.io) community node for [Tokenomat](https://tokenomat.ai/?utm_source=n8n&utm_medium=node).
 
 Tokenomat is a pay-as-you-go API gateway: one API key and one prepaid USD balance for Claude, GPT and Gemini text
-models, plus image and speech generation. Text models are billed at the developers' list prices. There is no
+models, plus image and speech generation and speech recognition. Text models are billed at the developers' list prices. There is no
 subscription.
 
 The package adds two nodes and one credential to n8n:
 
-- **Tokenomat**: message a model, list models, generate images and speech, read generation results.
+- **Tokenomat**: message a model, list models, generate images and speech, transcribe audio, read generation results.
 - **Tokenomat Chat Model**: a chat model for the **AI Agent** and other AI nodes.
 - **Tokenomat API** credential: your API key. The gateway address is filled in for you.
 
@@ -101,12 +101,37 @@ is not ready within the maximum wait time, the item is returned with the status 
 
 | Operation | What it does |
 |---|---|
-| Generate | Turns text into natural speech and returns a WAV file. |
+| Generate | Turns text into natural speech and returns a WAV or MP3 file. |
 
-- **Text**: together with the style up to 8,000 bytes in UTF-8, about 8,000 Latin or 4,000 Cyrillic characters.
-- **Voice** (30 voices).
+- **Model**:
+
+  | Model | File | Price | Voices |
+  |---|---|---|---|
+  | Gemini 3.8 Flash TTS (default) | WAV | $0.003 per started 200 characters until 2026-12-31, $0.006 from 2027-01-01 (Google's list price doubles) | 30 voices, 130+ languages, style direction |
+  | Eleven v4 Turbo | MP3 | $0.004 per started 100 characters ($0.04 per 1,000) | ElevenLabs voices from the list or a voice ID of your own |
+
+- **Text**: Gemini 3.8 Flash TTS takes up to 8,000 bytes in UTF-8 together with the style, about 8,000 Latin or 4,000
+  Cyrillic characters, and inline tags such as `[whispers]`. Eleven v4 Turbo takes up to 5,000 characters.
+- **Voice**: for Gemini, one of 30 voices. For Eleven, a voice from the list or **Custom Voice ID** with any
+  ElevenLabs voice ID (20 letters and digits). Sarah is an ElevenLabs default voice that ElevenLabs retires after
+  2026-12-31; the other listed voices do not expire.
 - **Download Audio**: on by default. The audio is put into a binary field (`data`).
-- **Options**: Style (direction for the voice), Language, Idempotency Key.
+- **Options**: Style (direction for the voice) and Language — Gemini only; Idempotency Key.
+
+### Audio
+
+| Operation | What it does |
+|---|---|
+| Transcribe | Turns speech in an audio or video file from a binary field into text. |
+
+- **Input Binary Field**: the field with the file, `data` by default (for example, the output of **Read/Write Files
+  from Disk** or **HTTP Request**).
+- **Model**: `scribe_v3` by default.
+- **Options**: Language (ISO-639-1 code such as `en`; empty — detected automatically), Response Format (JSON, Text,
+  Verbose JSON with timed segments, SRT or VTT subtitles).
+
+The request goes to the gateway (`Base URL` of the credential) as OpenAI-compatible
+`POST /v1/audio/transcriptions`. The output is the answer of the gateway; for Text, SRT and VTT it is `{ "text": … }`.
 
 ### Generation
 
@@ -149,7 +174,7 @@ credential in the Tokenomat nodes.
 - Requests are paid from the prepaid balance of your Tokenomat account. Top up on the
   [billing page](https://tokenomat.ai/profile/billing?utm_source=n8n&utm_medium=node).
 - Text models are billed by tokens at the developers' list prices. `usage` in the output shows the token counts.
-- Images are billed per generation, speech by the length of the text. The price is held when a job starts and
+- Images are billed per generation, speech by the length of the text, transcription by the length of the audio. The price is held when a job starts and
   charged when it completes. A generation that does not complete is not charged.
 - **Model → Get Many**, **Generation → Get** and **Generation → Get Many** are free.
 

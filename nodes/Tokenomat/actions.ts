@@ -7,9 +7,11 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError, NodeOperationError, sleep } from 'n8n-workflow';
 
+import { DEFAULT_TRANSCRIPTION_MODEL } from './descriptions/audio';
+import { CUSTOM_VOICE, ELEVEN_SPEECH_MODEL, GEMINI_SPEECH_MODEL } from './descriptions/speech';
 import { describeApiResponse, httpStatusOf, toNodeError } from './shared/errors';
 import { compareModels } from './shared/models';
-import { getApiUrls, tokenomatApiRequest, USER_AGENT } from './shared/transport';
+import { CREDENTIAL_NAME, getApiUrls, tokenomatApiRequest, USER_AGENT } from './shared/transport';
 
 /** The media API returns at most this many generations per page. */
 const GENERATIONS_PAGE_SIZE = 50;
@@ -31,6 +33,7 @@ const FILE_EXTENSIONS: Record<string, string> = {
 	'image/png': 'png',
 	'image/webp': 'webp',
 	'audio/wav': 'wav',
+	'audio/mpeg': 'mp3',
 	'video/mp4': 'mp4',
 };
 
@@ -387,12 +390,28 @@ export async function generateSpeech(
 		languageCode?: string;
 		style?: string;
 	};
-	const body: IDataObject = {
-		text: this.getNodeParameter('text', itemIndex) as string,
-		voice: this.getNodeParameter('voice', itemIndex) as string,
-	};
-	if (nonEmpty(options.style)) body.style = options.style;
-	if (nonEmpty(options.languageCode)) body.language_code = options.languageCode;
+	const model = this.getNodeParameter('speechModel', itemIndex, GEMINI_SPEECH_MODEL) as string;
+	const body: IDataObject = { model, text: this.getNodeParameter('text', itemIndex) as string };
+	if (model === ELEVEN_SPEECH_MODEL) {
+		// Eleven v4 Turbo takes an ElevenLabs voice ID and has no style or language settings.
+		const listed = this.getNodeParameter('elevenVoice', itemIndex) as string;
+		const voice =
+			listed === CUSTOM_VOICE
+				? nonEmpty(this.getNodeParameter('elevenVoiceId', itemIndex, '') as string)
+				: listed;
+		if (!voice || !/^[A-Za-z0-9]{20}$/.test(voice)) {
+			throw new NodeOperationError(
+				this.getNode(),
+				"Enter an ElevenLabs voice ID of 20 letters and digits in 'Custom Voice ID'",
+				{ itemIndex },
+			);
+		}
+		body.voice = voice;
+	} else {
+		body.voice = this.getNodeParameter('voice', itemIndex) as string;
+		if (nonEmpty(options.style)) body.style = options.style;
+		if (nonEmpty(options.languageCode)) body.language_code = options.languageCode;
+	}
 
 	const generation = await startGeneration(
 		this,
@@ -474,4 +493,94 @@ export async function getGenerations(
 		json: toGenerationJson(generation),
 		pairedItem: { item: itemIndex },
 	}));
+}
+
+/** A multipart/form-data body built by hand: the node has no runtime dependencies. */
+function multipartBody(
+	fields: Record<string, string>,
+	file: { field: string; fileName: string; mimeType: string; data: Buffer },
+): { body: Buffer; contentType: string } {
+	const boundary = `----tokenomat${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
+	const quote = (value: string) => value.replace(/["\r\n]/g, '_');
+	const parts: Buffer[] = [];
+	for (const [name, value] of Object.entries(fields)) {
+		parts.push(
+			Buffer.from(
+				`--${boundary}\r\nContent-Disposition: form-data; name="${quote(name)}"\r\n\r\n${value}\r\n`,
+				'utf8',
+			),
+		);
+	}
+	parts.push(
+		Buffer.from(
+			`--${boundary}\r\nContent-Disposition: form-data; name="${quote(file.field)}"; filename="${quote(file.fileName)}"\r\n` +
+				`Content-Type: ${file.mimeType}\r\n\r\n`,
+			'utf8',
+		),
+		file.data,
+		Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'),
+	);
+	return { body: Buffer.concat(parts), contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
+/**
+ * Audio → Transcribe: the OpenAI-compatible `POST /audio/transcriptions` of the gateway with the file from a binary
+ * field. Billed by the length of the audio, like other requests to the gateway.
+ */
+export async function transcribeAudio(
+	this: IExecuteFunctions,
+	itemIndex: number,
+): Promise<INodeExecutionData[]> {
+	const binaryPropertyName = this.getNodeParameter('binaryPropertyName', itemIndex, 'data') as string;
+	const model =
+		nonEmpty(this.getNodeParameter('transcriptionModel', itemIndex, '') as string) ??
+		DEFAULT_TRANSCRIPTION_MODEL;
+	const options = this.getNodeParameter('options', itemIndex, {}) as {
+		language?: string;
+		responseFormat?: string;
+	};
+	const responseFormat = nonEmpty(options.responseFormat) ?? 'json';
+
+	const binary = this.helpers.assertBinaryData(itemIndex, binaryPropertyName);
+	const data = await this.helpers.getBinaryDataBuffer(itemIndex, binaryPropertyName);
+	const fields: Record<string, string> = { model, response_format: responseFormat };
+	if (nonEmpty(options.language)) fields.language = options.language!.trim();
+	const extension = nonEmpty(binary.fileExtension);
+	const { body, contentType } = multipartBody(fields, {
+		field: 'file',
+		fileName: nonEmpty(binary.fileName) ?? `audio${extension ? `.${extension}` : ''}`,
+		mimeType: nonEmpty(binary.mimeType) ?? 'application/octet-stream',
+		data,
+	});
+
+	const { baseUrl } = await getApiUrls(this);
+	let response: unknown;
+	try {
+		response = await this.helpers.httpRequestWithAuthentication.call(this, CREDENTIAL_NAME, {
+			method: 'POST',
+			url: `${baseUrl}/audio/transcriptions`,
+			headers: { Accept: 'application/json, text/plain', 'Content-Type': contentType, 'User-Agent': USER_AGENT },
+			body,
+			json: false,
+		});
+	} catch (error) {
+		throw toNodeError(this.getNode(), error, itemIndex);
+	}
+
+	let json: IDataObject;
+	if (isObject(response)) {
+		json = response;
+	} else {
+		const text = Buffer.isBuffer(response) ? response.toString('utf8') : String(response ?? '');
+		let parsed: unknown;
+		if (responseFormat === 'json' || responseFormat === 'verbose_json') {
+			try {
+				parsed = JSON.parse(text);
+			} catch {
+				parsed = undefined;
+			}
+		}
+		json = isObject(parsed) ? parsed : { text };
+	}
+	return [{ json: { ...json, model: json.model ?? model }, pairedItem: { item: itemIndex } }];
 }

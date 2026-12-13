@@ -4,6 +4,22 @@ All notable changes to this package are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.1.4 - 2026-12-13
+
+### Added
+
+- Speech → Generate: **Model** — Gemini 3.8 Flash TTS (default, WAV) or Eleven v4 Turbo (MP3). Eleven v4 Turbo has
+  its own voice list (ElevenLabs voices, including Sarah and Charlotte) and **Custom Voice ID** for any other
+  ElevenLabs voice ID.
+- **Audio → Transcribe**: speech to text from a binary field through the gateway's OpenAI-compatible
+  `/v1/audio/transcriptions`, model `scribe_v3` by default, with language and response format (JSON, text, verbose
+  JSON, SRT, VTT).
+
+### Changed
+
+- Speech → Generate sends the model explicitly. Style and Language apply to Gemini only and are not sent for Eleven
+  v4 Turbo. MP3 files are saved with the `.mp3` extension.
+
 ## 0.1.3 - 2026-12-09
 
 ### Changed
