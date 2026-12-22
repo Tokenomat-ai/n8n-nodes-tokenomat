@@ -17,11 +17,17 @@ const VENDOR_NAMES: Record<string, string> = {
  * Order of the model list: strongest first, by the arena.ai WebDev leaderboard (lmarena-ai/leaderboard-dataset,
  * webdev config, published 2026-11-18) — the same order as the price table on tokenomat.ai. Models that are not
  * in this list follow in alphabetical order. Update together with the catalog.
+ *
+ * Not in that snapshot yet: Claude Opus 5.6 and Claude Sonnet 5.6 (released 2026-12-21) take the places of the
+ * versions they replace; GPT-6.3 Astra (released 2026-12-11) is placed by its preliminary score, as on the site.
  */
 export const MODEL_RANK: readonly string[] = [
+	'gpt-6.3-astra',
 	'claude-fable-5-2',
+	'claude-opus-5-6',
 	'claude-opus-5-5',
 	'gpt-6.2-astra',
+	'claude-sonnet-5-6',
 	'claude-sonnet-5-5',
 	'gemini-4-carbon',
 	'gemini-4-neon',

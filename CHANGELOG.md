@@ -4,6 +4,13 @@ All notable changes to this package are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.1.5 - 2026-12-23
+
+### Changed
+
+- Model lists: Claude Opus 5.6, Claude Sonnet 5.6 and GPT-6.3 Astra take their places by strength instead of the
+  alphabetical tail. The lists themselves still load from your account, so no node update is needed to use a new model.
+
 ## 0.1.4 - 2026-12-13
 
 ### Added
